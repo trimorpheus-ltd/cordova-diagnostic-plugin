@@ -1,5 +1,5 @@
 /*
- *  Diagnostic.h
+ *  Diagnostic.m
  *  Plugin diagnostic
  *
  *  Copyright (c) 2015 Working Edge Ltd.
@@ -10,11 +10,6 @@
 
 @interface Diagnostic()
 
-#if defined(__IPHONE_9_0) && __IPHONE_OS_VERSION_MAX_ALLOWED >= __IPHONE_9_0
-@property (nonatomic, retain) CNContactStore* contactStore;
-#endif
-
-@property (nonatomic, retain) CMPedometer* cmPedometer;
 @property (nonatomic, retain) NSUserDefaults* settings;
 
 @end
@@ -22,15 +17,9 @@
 
 @implementation Diagnostic
 
-
-
-
 BOOL debugEnabled = false;
 float osVersion;
 
-#if __IPHONE_OS_VERSION_MAX_ALLOWED < __IPHONE_9_0
-ABAddressBookRef _addressBook;
-#endif
 - (void)pluginInitialize {
     
     [super pluginInitialize];
@@ -42,15 +31,6 @@ ABAddressBookRef _addressBook;
     self.locationManager = [[CLLocationManager alloc] init];
     self.locationManager.delegate = self;
     
-    self.bluetoothManager = [[CBCentralManager alloc]
-                             initWithDelegate:self
-                             queue:dispatch_get_main_queue()
-                             options:@{CBCentralManagerOptionShowPowerAlertKey: @(NO)}];
-    [self centralManagerDidUpdateState:self.bluetoothManager]; // Show initial state
-    self.contactStore = [[CNContactStore alloc] init];
-    self.motionManager = [[CMMotionActivityManager alloc] init];
-    self.motionActivityQueue = [[NSOperationQueue alloc] init];
-    self.cmPedometer = [[CMPedometer alloc] init];
     self.settings = [NSUserDefaults standardUserDefaults];
 }
 
@@ -300,67 +280,6 @@ ABAddressBookRef _addressBook;
     return [cset countForObject:@"awdl0"] > 1 ? YES : NO;
 }
 
-
-#pragma mark - Bluetooth
-
-- (void) isBluetoothAvailable: (CDVInvokedUrlCommand*)command
-{
-    [self.commandDelegate runInBackground:^{
-        @try {
-            NSString* state = [self getBluetoothState];
-            bool bluetoothEnabled;
-            if([state  isEqual: @"powered_on"]){
-                bluetoothEnabled = true;
-            }else{
-                bluetoothEnabled = false;
-            }
-            [self sendPluginResultBool:bluetoothEnabled :command];
-        }
-        @catch (NSException *exception) {
-            [self handlePluginException:exception :command];
-        }
-    }];
-}
-
-- (void) getBluetoothState: (CDVInvokedUrlCommand*)command
-{
-    [self.commandDelegate runInBackground:^{
-        @try {
-            NSString* state = [self getBluetoothState];
-            [self logDebug:[NSString stringWithFormat:@"Bluetooth state is: %@", state]];
-            [self sendPluginResultString:state:command];
-        }
-        @catch (NSException *exception) {
-            [self handlePluginException:exception :command];
-        }
-    }];
-    
-}
-
-- (void) requestBluetoothAuthorization: (CDVInvokedUrlCommand*)command
-{
-    [self.commandDelegate runInBackground:^{
-        @try {
-            NSString* state = [self getBluetoothState];
-            
-            if([state isEqual: @"unauthorized"]){
-                /*
-                 When the application requests to start scanning for bluetooth devices that is when the user is presented with a consent dialog.
-                 */
-                [self logDebug:@"Requesting bluetooth authorization"];
-                [self.bluetoothManager scanForPeripheralsWithServices:nil options:nil];
-                [self.bluetoothManager stopScan];
-            }else{
-                [self logDebug:@"Bluetooth authorization is already granted"];
-            }
-            [self sendPluginResult:[CDVPluginResult resultWithStatus:CDVCommandStatus_OK] :command];
-        }
-        @catch (NSException *exception) {
-            [self handlePluginException:exception :command];
-        }
-    }];
-}
-
 #pragma mark -  Settings
 - (void) switchToSettings: (CDVInvokedUrlCommand*)command
 {
@@ -590,7 +509,7 @@ ABAddressBookRef _addressBook;
 #if __IPHONE_OS_VERSION_MAX_ALLOWED <= __IPHONE_7_0
                 // iOS7 and below
                 UIRemoteNotificationType enabledRemoteNotificationTypes = [UIApplication sharedApplication].enabledRemoteNotificationTypes;
-                BOOL registered; = enabledRemoteNotificationTypes != UIRemoteNotificationTypeNone;
+                BOOL registered = enabledRemoteNotificationTypes != UIRemoteNotificationTypeNone;
                 [self sendPluginResultBool:registered :command];
 #endif
             }
@@ -731,210 +650,6 @@ ABAddressBookRef _addressBook;
     }];
 }
 
-#pragma mark - Address Book (Contacts)
-
-- (void) getAddressBookAuthorizationStatus: (CDVInvokedUrlCommand*)command
-{
-    [self.commandDelegate runInBackground:^{
-        @try {
-            NSString* status;
-            
-#if defined(__IPHONE_9_0) && __IPHONE_OS_VERSION_MAX_ALLOWED >= __IPHONE_9_0
-            CNAuthorizationStatus authStatus = [CNContactStore authorizationStatusForEntityType:CNEntityTypeContacts];
-            if(authStatus == CNAuthorizationStatusDenied || authStatus == CNAuthorizationStatusRestricted){
-                status = AUTHORIZATION_DENIED;
-            }else if(authStatus == CNAuthorizationStatusNotDetermined){
-                status = AUTHORIZATION_NOT_DETERMINED;
-            }else if(authStatus == CNAuthorizationStatusAuthorized){
-                status = AUTHORIZATION_GRANTED;
-            }
-#else
-            ABAuthorizationStatus authStatus = ABAddressBookGetAuthorizationStatus();
-            if(authStatus == kABAuthorizationStatusDenied || authStatus == kABAuthorizationStatusRestricted){
-                status = AUTHORIZATION_DENIED;
-            }else if(authStatus == kABAuthorizationStatusNotDetermined){
-                status = AUTHORIZATION_NOT_DETERMINED;
-            }else if(authStatus == kABAuthorizationStatusAuthorized){
-                status = AUTHORIZATION_GRANTED;
-            }
-            
-#endif
-            
-            [self logDebug:[NSString stringWithFormat:@"Address book authorization status is: %@", status]];
-            [self sendPluginResultString:status:command];
-            
-        }
-        @catch (NSException *exception) {
-            [self handlePluginException:exception :command];
-        }
-    }];
-}
-
-- (void) isAddressBookAuthorized: (CDVInvokedUrlCommand*)command
-{
-    [self.commandDelegate runInBackground:^{
-        @try {
-            
-#if defined(__IPHONE_9_0) && __IPHONE_OS_VERSION_MAX_ALLOWED >= __IPHONE_9_0
-            CNAuthorizationStatus authStatus = [CNContactStore authorizationStatusForEntityType:CNEntityTypeContacts];
-            [self sendPluginResultBool:authStatus == CNAuthorizationStatusAuthorized :command];
-#else
-            ABAuthorizationStatus authStatus = ABAddressBookGetAuthorizationStatus();
-            [self sendPluginResultBool:authStatus == kABAuthorizationStatusAuthorized :command];
-#endif
-        }
-        @catch (NSException *exception) {
-            [self handlePluginException:exception :command];
-        }
-    }];
-}
-
-- (void) requestAddressBookAuthorization: (CDVInvokedUrlCommand*)command
-{
-    [self.commandDelegate runInBackground:^{
-        @try {
-#if __IPHONE_OS_VERSION_MAX_ALLOWED < __IPHONE_9_0
-            ABAddressBookRequestAccessWithCompletion(self.addressBook, ^(bool granted, CFErrorRef error) {
-                [self logDebug:@"Access request to address book: %d", granted];
-                [self sendPluginResultBool:granted :command];
-            });
-            
-#else
-            [self.contactStore requestAccessForEntityType:CNEntityTypeContacts completionHandler:^(BOOL granted, NSError * _Nullable error) {
-                if(error == nil) {
-                    [self logDebug:[NSString stringWithFormat:@"Access request to address book: %d", granted]];
-                    [self sendPluginResultBool:granted :command];
-                }
-                else {
-                    [self sendPluginResultBool:FALSE :command];
-                }
-            }];
-#endif
-        }
-        @catch (NSException *exception) {
-            [self handlePluginException:exception :command];
-        }
-    }];
-}
-
-#pragma mark - Calendar Events
-
-- (void) getCalendarAuthorizationStatus: (CDVInvokedUrlCommand*)command
-{
-    [self.commandDelegate runInBackground:^{
-        @try {
-            NSString* status;
-            
-            EKAuthorizationStatus authStatus = [EKEventStore authorizationStatusForEntityType:EKEntityTypeEvent];
-            
-            if(authStatus == EKAuthorizationStatusDenied || authStatus == EKAuthorizationStatusRestricted){
-                status = AUTHORIZATION_DENIED;
-            }else if(authStatus == EKAuthorizationStatusNotDetermined){
-                status = AUTHORIZATION_NOT_DETERMINED;
-            }else if(authStatus == EKAuthorizationStatusAuthorized){
-                status = AUTHORIZATION_GRANTED;
-            }
-            [self logDebug:[NSString stringWithFormat:@"Calendar event authorization status is: %@", status]];
-            [self sendPluginResultString:status:command];
-        }
-        @catch (NSException *exception) {
-            [self handlePluginException:exception :command];
-        }
-    }];
-}
-
-- (void) isCalendarAuthorized: (CDVInvokedUrlCommand*)command
-{
-    [self.commandDelegate runInBackground:^{
-        @try {
-            EKAuthorizationStatus authStatus = [EKEventStore authorizationStatusForEntityType:EKEntityTypeEvent];
-            [self sendPluginResultBool:authStatus == EKAuthorizationStatusAuthorized:command];
-        }
-        @catch (NSException *exception) {
-            [self handlePluginException:exception :command];
-        }
-    }];
-}
-
-- (void) requestCalendarAuthorization: (CDVInvokedUrlCommand*)command
-{
-    [self.commandDelegate runInBackground:^{
-        @try {
-            
-            if (!self.eventStore) {
-                self.eventStore = [EKEventStore new];
-            }
-            
-            [self.eventStore requestAccessToEntityType:EKEntityTypeEvent completion:^(BOOL granted, NSError *error) {
-                [self logDebug:[NSString stringWithFormat:@"Access request to calendar events: %d", granted]];
-                [self sendPluginResultBool:granted:command];
-            }];
-        }
-        @catch (NSException *exception) {
-            [self handlePluginException:exception :command];
-        }
-    }];
-}
-
-#pragma mark - Reminder Events
-
-- (void) getRemindersAuthorizationStatus: (CDVInvokedUrlCommand*)command
-{
-    [self.commandDelegate runInBackground:^{
-        @try {
-            NSString* status;
-            
-            EKAuthorizationStatus authStatus = [EKEventStore authorizationStatusForEntityType:EKEntityTypeReminder];
-            
-            if(authStatus == EKAuthorizationStatusDenied || authStatus == EKAuthorizationStatusRestricted){
-                status = AUTHORIZATION_DENIED;
-            }else if(authStatus == EKAuthorizationStatusNotDetermined){
-                status = AUTHORIZATION_NOT_DETERMINED;
-            }else if(authStatus == EKAuthorizationStatusAuthorized){
-                status = AUTHORIZATION_GRANTED;
-            }
-            [self logDebug:[NSString stringWithFormat:@"Reminders authorization status is: %@", status]];
-            [self sendPluginResultString:status:command];
-        }
-        @catch (NSException *exception) {
-            [self handlePluginException:exception :command];
-        }
-    }];
-}
-
-- (void) isRemindersAuthorized: (CDVInvokedUrlCommand*)command
-{
-    [self.commandDelegate runInBackground:^{
-        @try {
-            EKAuthorizationStatus authStatus = [EKEventStore authorizationStatusForEntityType:EKEntityTypeReminder];
-            [self sendPluginResultBool:authStatus == EKAuthorizationStatusAuthorized:command];
-        }
-        @catch (NSException *exception) {
-            [self handlePluginException:exception :command];
-        }
-    }];
-}
-
-- (void) requestRemindersAuthorization: (CDVInvokedUrlCommand*)command
-{
-    [self.commandDelegate runInBackground:^{
-        @try {
-            
-            if (!self.eventStore) {
-                self.eventStore = [EKEventStore new];
-            }
-            
-            [self.eventStore requestAccessToEntityType:EKEntityTypeReminder completion:^(BOOL granted, NSError *error) {
-                [self logDebug:[NSString stringWithFormat:@"Access request to reminders: %d", granted]];
-                [self sendPluginResultBool:granted:command];
-            }];
-        }
-        @catch (NSException *exception) {
-            [self handlePluginException:exception :command];
-        }
-    }];
-}
-
 #pragma mark - Background refresh
 - (void) getBackgroundRefreshStatus: (CDVInvokedUrlCommand*)command
 {
@@ -965,99 +680,6 @@ ABAddressBookRef _addressBook;
             [self handlePluginException:exception :command];
         }
     }];
-}
-#pragma mark - Motion methods
-
-- (void) isMotionAvailable:(CDVInvokedUrlCommand *)command
-{
-    [self.commandDelegate runInBackground:^{
-        @try {
-            
-            [self sendPluginResultBool:[self isMotionAvailable] :command];
-        }
-        @catch (NSException *exception) {
-            [self handlePluginException:exception :command];
-        }
-    }];
-}
-
-- (void) isMotionRequestOutcomeAvailable:(CDVInvokedUrlCommand *)command
-{
-    [self.commandDelegate runInBackground:^{
-        @try {
-            
-            [self sendPluginResultBool:[self isMotionRequestOutcomeAvailable] :command];
-        }
-        @catch (NSException *exception) {
-            [self handlePluginException:exception :command];
-        }
-    }];
-}
-
-- (void) getMotionAuthorizationStatus: (CDVInvokedUrlCommand*)command
-{
-    [self.commandDelegate runInBackground:^{
-        if([self getSetting:@"motion_permission_requested"] == nil){
-            // Permission not yet requested
-            [self sendPluginResultString:@"not_requested":command];
-        }else{
-            // Permission has been requested so determine the outcome
-            [self _requestMotionAuthorization:command];
-        }
-    }];
-}
-
-- (void) requestMotionAuthorization: (CDVInvokedUrlCommand*)command{
-    [self.commandDelegate runInBackground:^{
-        if([self getSetting:@"motion_permission_requested"] != nil){
-            [self sendPluginError:@"requestMotionAuthorization() has already been called and can only be called once after app installation":command];
-        }else{
-            [self _requestMotionAuthorization:command];
-        }
-    }];
-}
-
-- (void) _requestMotionAuthorization: (CDVInvokedUrlCommand*)command
-{
-    @try {
-        if([self isMotionAvailable]){
-            @try {
-                [self.cmPedometer queryPedometerDataFromDate:[NSDate date]
-                                                      toDate:[NSDate date]
-                                                 withHandler:^(CMPedometerData* data, NSError *error) {
-                                                     @try {
-                                                         [self setSetting:@"motion_permission_requested" forValue:(id)kCFBooleanTrue];
-                                                         NSString* status = UNKNOWN;
-                                                         if (error != nil) {
-                                                             if (error.code == CMErrorMotionActivityNotAuthorized) {
-                                                                 status = AUTHORIZATION_DENIED;
-                                                             }else if (error.code == CMErrorMotionActivityNotEntitled) {
-                                                                 status = @"restricted";
-                                                             }else if (error.code == CMErrorMotionActivityNotAvailable) {
-                                                                 // Motion request outcome cannot be determined on this device
-                                                                 status = AUTHORIZATION_NOT_DETERMINED;
-                                                             }
-                                                         }
-                                                         else{
-                                                             status = AUTHORIZATION_GRANTED;
-                                                         }
-                                                         
-                                                         [self logDebug:[NSString stringWithFormat:@"Motion tracking authorization status is %@", status]];
-                                                         [self sendPluginResultString:status:command];
-                                                     }@catch (NSException *exception) {
-                                                         [self handlePluginException:exception :command];
-                                                     }
-                                                 }];
-            }@catch (NSException *exception) {
-                [self handlePluginException:exception :command];
-            }
-        }else{
-            // Activity tracking not available on this device
-            [self sendPluginResultString:@"not_available":command];
-        }
-    }@catch (NSException *exception) {
-        [self handlePluginException:exception :command];
-    }
 }
 
 // https://stackoverflow.com/a/38441011/777265
@@ -1192,17 +814,6 @@ ABAddressBookRef _addressBook;
         }
     });
 };
-
-- (BOOL) isMotionAvailable
-{
-    return [CMMotionActivityManager isActivityAvailable];
-}
-
-- (BOOL) isMotionRequestOutcomeAvailable
-{
-    return [CMPedometer respondsToSelector:@selector(isPedometerEventTrackingAvailable)] && [CMPedometer isPedometerEventTrackingAvailable];
-}
-
 
 - (NSString*) getLocationAuthorizationStatusAsString: (CLAuthorizationStatus)authStatus
 {
@@ -1361,115 +972,4 @@ ABAddressBookRef _addressBook;
     return str == nil || str == (id)[NSNull null] || str.length == 0 || [str isEqual: @"<null>"];
 }
 
-#if __IPHONE_OS_VERSION_MAX_ALLOWED < __IPHONE_9_0
-- (ABAddressBookRef)addressBook {
-    if (!_addressBook) {
-        ABAddressBookRef addressBook = ABAddressBookCreateWithOptions(NULL, NULL);
-        
-        if (addressBook) {
-            [self setAddressBook:CFAutorelease(addressBook)];
-        }
-    }
-    
-    return _addressBook;
-}
-
-- (void)setAddressBook:(ABAddressBookRef)newAddressBook {
-    if (_addressBook != newAddressBook) {
-        if (_addressBook) {
-            CFRelease(_addressBook);
-        }
-        
-        if (newAddressBook) {
-            CFRetain(newAddressBook);
-        }
-        
-        _addressBook = newAddressBook;
-    }
-}
-
-- (void)dealloc {
-    if (_addressBook) {
-        CFRelease(_addressBook);
-        _addressBook = NULL;
-    }
-}
-#endif
-
-
-- (NSString*)getBluetoothState{
-    NSString* state;
-    NSString* description;
-    
-    switch(self.bluetoothManager.state)
-    {
-            
-#if defined(__IPHONE_10_0) && __IPHONE_OS_VERSION_MAX_ALLOWED >= __IPHONE_10_0
-        case CBManagerStateResetting:
-#else
-        case CBCentralManagerStateResetting:
-#endif
-            state = @"resetting";
-            description =@"The connection with the system service was momentarily lost, update imminent.";
-            break;
-            
-#if defined(__IPHONE_10_0) && __IPHONE_OS_VERSION_MAX_ALLOWED >= __IPHONE_10_0
-        case CBManagerStateUnsupported:
-#else
-        case CBCentralManagerStateUnsupported:
-#endif
-            state = @"unsupported";
-            description = @"The platform doesn't support Bluetooth Low Energy.";
-            break;
-            
-#if defined(__IPHONE_10_0) && __IPHONE_OS_VERSION_MAX_ALLOWED >= __IPHONE_10_0
-        case CBManagerStateUnauthorized:
-#else
-        case CBCentralManagerStateUnauthorized:
-#endif
-            state = @"unauthorized";
-            description = @"The app is not authorized to use Bluetooth Low Energy.";
-            break;
-            
-#if defined(__IPHONE_10_0) && __IPHONE_OS_VERSION_MAX_ALLOWED >= __IPHONE_10_0
-        case CBManagerStatePoweredOff:
-#else
-        case CBCentralManagerStatePoweredOff:
-#endif
-            state = @"powered_off";
-            description = @"Bluetooth is currently powered off.";
-            break;
-            
-#if defined(__IPHONE_10_0) && __IPHONE_OS_VERSION_MAX_ALLOWED >= __IPHONE_10_0
-        case CBManagerStatePoweredOn:
-#else
-        case CBCentralManagerStatePoweredOn:
-#endif
-            state = @"powered_on";
-            description = @"Bluetooth is currently powered on and available to use.";
-            break;
-        default:
-            state = UNKNOWN;
-            description = @"State unknown, update imminent.";
-            break;
-    }
-    [self logDebug:[NSString stringWithFormat:@"Bluetooth state changed: %@",description]];
-    
-    
-    return state;
-}
-
-/********************************/
-#pragma mark - CBCentralManagerDelegate
-/********************************/
-
-- (void) centralManagerDidUpdateState:(CBCentralManager *)central {
-    
-    NSString* state = [self getBluetoothState];
-    NSString* jsString = [NSString stringWithFormat:@"cordova.plugins.diagnostic._onBluetoothStateChange(\"%@\");", state];
-    [self executeGlobalJavascript:jsString];
-}
-
 @end
-
-

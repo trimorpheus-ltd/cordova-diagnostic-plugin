@@ -10,14 +10,9 @@
 #import <Cordova/CDVPlugin.h>
 #import <WebKit/WebKit.h>
 
-#import <CoreBluetooth/CoreBluetooth.h>
 #import <CoreLocation/CoreLocation.h>
-#import <CoreMotion/CoreMotion.h>
-#import <EventKit/EventKit.h>
 #import <AVFoundation/AVFoundation.h>
 #import <Photos/Photos.h>
-#import <AddressBook/AddressBook.h>
-#import <Contacts/Contacts.h>
 
 #if defined(__IPHONE_10_0) && __IPHONE_OS_VERSION_MAX_ALLOWED >= __IPHONE_10_0
 #import <UserNotifications/UserNotifications.h>
@@ -48,14 +43,10 @@ static NSString*const REMOTE_NOTIFICATIONS_ALERT = @"alert";
 static NSString*const REMOTE_NOTIFICATIONS_SOUND = @"sound";
 static NSString*const REMOTE_NOTIFICATIONS_BADGE = @"badge";
 
-@interface Diagnostic : CDVPlugin <CBCentralManagerDelegate, CLLocationManagerDelegate>
+@interface Diagnostic : CDVPlugin <CLLocationManagerDelegate>
 
-    @property (nonatomic, retain) CBCentralManager* bluetoothManager;
     @property (strong, nonatomic) CLLocationManager* locationManager;
-    @property (strong, nonatomic) CMMotionActivityManager* motionManager;
-    @property (strong, nonatomic) NSOperationQueue* motionActivityQueue;
     @property (nonatomic, retain) NSString* locationRequestCallbackId;
-    @property (nonatomic) EKEventStore *eventStore;
     @property (nonatomic, retain) NSString* currentLocationAuthorizationStatus;
 
 - (void) enableDebug: (CDVInvokedUrlCommand*)command;
@@ -77,10 +68,6 @@ static NSString*const REMOTE_NOTIFICATIONS_BADGE = @"badge";
 - (void) isWifiAvailable: (CDVInvokedUrlCommand*)command;
 - (void) isWifiEnabled: (CDVInvokedUrlCommand*)command;
 
-- (void) isBluetoothAvailable: (CDVInvokedUrlCommand*)command;
-- (void) getBluetoothState: (CDVInvokedUrlCommand*)command;
-- (void) requestBluetoothAuthorization: (CDVInvokedUrlCommand*)command;
-
 - (void) isRemoteNotificationsEnabled: (CDVInvokedUrlCommand*)command;
 - (void) getRemoteNotificationTypes: (CDVInvokedUrlCommand*)command;
 - (void) isRegisteredForRemoteNotifications: (CDVInvokedUrlCommand*)command;
@@ -93,23 +80,7 @@ static NSString*const REMOTE_NOTIFICATIONS_BADGE = @"badge";
 - (void) getMicrophoneAuthorizationStatus: (CDVInvokedUrlCommand*)command;
 - (void) requestMicrophoneAuthorization: (CDVInvokedUrlCommand*)command;
 
-- (void) getAddressBookAuthorizationStatus: (CDVInvokedUrlCommand*)command;
-- (void) isAddressBookAuthorized: (CDVInvokedUrlCommand*)command;
-- (void) requestAddressBookAuthorization: (CDVInvokedUrlCommand*)command;
-
-- (void) getCalendarAuthorizationStatus: (CDVInvokedUrlCommand*)command;
-- (void) isCalendarAuthorized: (CDVInvokedUrlCommand*)command;
-- (void) requestCalendarAuthorization: (CDVInvokedUrlCommand*)command;
-- (void) getRemindersAuthorizationStatus: (CDVInvokedUrlCommand*)command;
-- (void) isRemindersAuthorized: (CDVInvokedUrlCommand*)command;
-- (void) requestRemindersAuthorization: (CDVInvokedUrlCommand*)command;
-
 - (void) getBackgroundRefreshStatus: (CDVInvokedUrlCommand*)command;
-
-- (void) isMotionAvailable: (CDVInvokedUrlCommand*)command;
-- (void) isMotionRequestOutcomeAvailable: (CDVInvokedUrlCommand*)command;
-- (void) getMotionAuthorizationStatus: (CDVInvokedUrlCommand*)command;
-- (void) requestMotionAuthorization: (CDVInvokedUrlCommand*)command;
 
 - (void) getArchitecture: (CDVInvokedUrlCommand*)command;
 
